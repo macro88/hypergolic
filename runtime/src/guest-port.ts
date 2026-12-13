@@ -8,6 +8,59 @@ export type GuestBindingTransport = {send(value: object): void; listen(callback:
 /** Ports already bound to a live frame. A later hello must not close them. */
 const claimedPorts = new WeakSet<MessagePort>();
 
+type GuestRoutes = Parameters<typeof createGuestPort>[6];
+type GuestClock = {operations: number; started: number; barrier: {id:string;done:()=>void} | undefined};
+
+function handleGuestMessage(message: MessageEvent, current: () => boolean, send: (value: unknown) => void,
+  clock: GuestClock, dispatch: ReturnType<ShellBridge['bindPort']>, consumeIntent: (receipt: unknown) => void,
+  domains: readonly string[], account: () => string | undefined, routes: GuestRoutes) {
+  if (!current() || !message.isTrusted || message.origin !== '') return;
+  if (message.ports.length) {
+    for (const unused of message.ports) unused.close();
+    return;
+  }
+  const now = performance.now();
+  if (now - clock.started > 1000) { clock.started = now; clock.operations = 0; }
+  const value = message.data;
+  if (value?.type === 'hypergolic.port.pong') {
+    if (clock.barrier && value.id === clock.barrier.id) {
+      const {done} = clock.barrier;
+      clock.barrier = undefined;
+      done();
+    }
+    return;
+  }
+  if (value?.type === 'hypergolic.intent.consumed') {
+    if (Object.keys(value).length === 2) consumeIntent(value.receipt);
+    return;
+  }
+  const cleanup = value?.type === 'gamepad.unsubscribe' || value?.type === 'hypergolic.gamepad.unsubscribe' || value?.type === 'relay.close' || value?.type === 'outbox.close' || value?.type === 'resource.cancel';
+  if (++clock.operations > 64 && !cleanup) {
+    const reply = quotaReply(value, domains, 'quota-exceeded', account());
+    if (reply) send(reply);
+    return;
+  }
+  if (value?.type === 'hypergolic.checkpoint.result' || value?.type === 'hypergolic.restoreCheckpoint.result') {
+    routes.checkpoint?.(value);
+    return;
+  }
+  if (typeof value?.type === 'string' && value.type.startsWith('fs.')) { routes.files?.(value); return; }
+  if (isKeysMessage(value)) {
+    routes.keys?.receive(value);
+    return;
+  }
+  if (routes.snapshots?.(value) || routes.neighbor?.(value) || routes.gamepad?.(value) || routes.mesh?.(value) || routes.media(value)) return;
+  if (typeof value?.type === 'string' && value.type.startsWith('cvm.')) {
+    routes.cvm?.(value);
+    return;
+  }
+  if (!validEnvelope(value)) {
+    rejectEnvelope(message, {postMessage:send}, domains, account());
+    return;
+  }
+  dispatch(value);
+}
+
 /** One guest-created channel per verified frame generation. */
 export function createGuestPort(frame: HTMLIFrameElement, source: Window, bridge: ShellBridge,
   domains: readonly string[], account: () => string | undefined, consumeIntent: (receipt: unknown) => void,
@@ -16,17 +69,15 @@ export function createGuestPort(frame: HTMLIFrameElement, source: Window, bridge
   let port: MessagePort | undefined;
   let stopObserving: (() => void) | undefined;
   let closed = false;
-  let deliveryBarrier: {id:string;done:()=>void} | undefined;
-  let operations = 0;
-  let started = performance.now();
+  const clock: GuestClock = {operations: 0, started: performance.now(), barrier: undefined};
   const current = () => !closed && frame.isConnected && frame.contentWindow === source;
   const send = (message: unknown) => { if (current()) port?.postMessage(message); };
   return {
     send,
     afterDelivery(done:()=>void) {
-      if (!current() || !port || deliveryBarrier) return;
-      deliveryBarrier = {id:crypto.randomUUID(),done};
-      send({type:'hypergolic.port.ping',id:deliveryBarrier.id});
+      if (!current() || !port || clock.barrier) return;
+      clock.barrier = {id:crypto.randomUUID(),done};
+      send({type:'hypergolic.port.ping',id:clock.barrier.id});
     },
     receive(event: MessageEvent) {
       if (!current() || !event.isTrusted || event.source !== source) return;
@@ -50,58 +101,12 @@ export function createGuestPort(frame: HTMLIFrameElement, source: Window, bridge
       const dispatch = bridge.bindPort(source, event.origin, send);
       stopObserving = observePortLifetime(connection, fail);
       connection.onmessageerror = fail;
-      connection.onmessage = message => {
-        if (!current() || !message.isTrusted || message.origin !== '') return;
-        if (message.ports.length) {
-          for (const unused of message.ports) unused.close();
-          return;
-        }
-        const now = performance.now();
-        if (now - started > 1000) { started = now; operations = 0; }
-        const value = message.data;
-        if (value?.type === 'hypergolic.port.pong') {
-          if (deliveryBarrier && value.id === deliveryBarrier.id) {
-            const {done} = deliveryBarrier;
-            deliveryBarrier = undefined;
-            done();
-          }
-          return;
-        }
-        if (value?.type === 'hypergolic.intent.consumed') {
-          if (Object.keys(value).length === 2) consumeIntent(value.receipt);
-          return;
-        }
-        const cleanup = value?.type === 'gamepad.unsubscribe' || value?.type === 'hypergolic.gamepad.unsubscribe' || value?.type === 'relay.close' || value?.type === 'outbox.close' || value?.type === 'resource.cancel';
-        if (++operations > 64 && !cleanup) {
-          const reply = quotaReply(value, domains, 'quota-exceeded', account());
-          if (reply) send(reply);
-          return;
-        }
-        if (value?.type === 'hypergolic.checkpoint.result' || value?.type === 'hypergolic.restoreCheckpoint.result') {
-          routes.checkpoint?.(value);
-          return;
-        }
-        if (typeof value?.type === 'string' && value.type.startsWith('fs.')) { routes.files?.(value); return; }
-        if (isKeysMessage(value)) {
-          routes.keys?.receive(value);
-          return;
-        }
-        if (routes.snapshots?.(value) || routes.neighbor?.(value) || routes.gamepad?.(value) || routes.mesh?.(value) || routes.media(value)) return;
-        if (typeof value?.type === 'string' && value.type.startsWith('cvm.')) {
-          routes.cvm?.(value);
-          return;
-        }
-        if (!validEnvelope(value)) {
-          rejectEnvelope(message, {postMessage:send}, domains, account());
-          return;
-        }
-        dispatch(value);
-      };
+      connection.onmessage = message => handleGuestMessage(message, current, send, clock, dispatch, consumeIntent, domains, account, routes);
       ready();
     },
     close() {
       closed = true;
-      deliveryBarrier = undefined;
+      clock.barrier = undefined;
       if (port) {
         claimedPorts.delete(port);
         stopObserving?.();

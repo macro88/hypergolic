@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
+import path from 'node:path';
 import test from 'node:test';
-import {fileURLToPath, pathToFileURL} from 'node:url';
+import {pathToFileURL} from 'node:url';
 import {finalizeEvent, generateSecretKey} from 'nostr-tools/pure';
 import {createKeysSession} from '../../runtime/src/keys-adapter.ts';
 import {CvmEndpoint} from '../../src/cvm/cvm-session.ts';
@@ -27,11 +28,13 @@ test('Lean keys preserves registration and duplicate-action replies with an unbo
   } finally { host.close(); }
 });
 
+type KeyReply = {binding?: string; error?: string; actionId?: string; id?: string};
+
 test('an occupied combo stays unbound for another napplet and the registration still succeeds', () => {
-  const firstMessages: Record<string, unknown>[] = [];
-  const secondMessages: Record<string, unknown>[] = [];
-  const first = createKeysSession(message => firstMessages.push(message), () => true);
-  const second = createKeysSession(message => secondMessages.push(message), () => true);
+  const firstMessages: KeyReply[] = [];
+  const secondMessages: KeyReply[] = [];
+  const first = createKeysSession(message => firstMessages.push(message as KeyReply), () => true);
+  const second = createKeysSession(message => secondMessages.push(message as KeyReply), () => true);
   try {
     first.receive({type:'keys.registerAction', id:'one', action:{id:'save', label:'Save', defaultKey:'s'}});
     second.receive({type:'keys.registerAction', id:'two', action:{id:'search', label:'Search', defaultKey:'s'}});
@@ -48,14 +51,19 @@ test('an occupied combo stays unbound for another napplet and the registration s
   }
 });
 
-async function loadGuestPort() {
-  const runtime = new URL('../../runtime/', import.meta.url);
-  const vite = await import(pathToFileURL(createRequire(new URL('package.json', runtime)).resolve('vite')).href);
-  const server = await vite.createServer({root: fileURLToPath(runtime), configFile: false, logLevel: 'error',
+type GuestSession = {receive(event: object): void; close(): void};
+type CreateGuestPort = (...args: [
+  object, object, object, readonly string[], () => string | undefined, (receipt: unknown) => void,
+  object, () => void, () => void,
+]) => GuestSession;
+
+async function loadGuestPort(): Promise<{createGuestPort: CreateGuestPort; close(): Promise<void>}> {
+  const runtimeDir = path.resolve(process.cwd(), 'runtime');
+  const vite = await import(pathToFileURL(createRequire(path.join(runtimeDir, 'package.json')).resolve('vite')).href);
+  const server = await vite.createServer({root: runtimeDir, configFile: false, logLevel: 'error',
     server: {middlewareMode: true, hmr: false, watch: null}, optimizeDeps: {noDiscovery: true}});
   const loaded = await server.ssrLoadModule('/src/guest-port.ts');
-  return {createGuestPort: loaded.createGuestPort as typeof import('../../runtime/src/guest-port.ts').createGuestPort,
-    close: () => server.close()};
+  return {createGuestPort: loaded.createGuestPort as CreateGuestPort, close: () => server.close()};
 }
 
 test('a pre-handoff window message removes the frame and a later hello does not bind', async () => {
@@ -65,13 +73,13 @@ test('a pre-handoff window message removes the frame and a later hello does not 
     const frame = {isConnected: true, contentWindow: source};
     let failed = 0;
     let ready = 0;
-    const guest = createGuestPort(frame as never, source as never, {bindPort() { throw new Error('bound a fault'); }} as never,
-      [], () => undefined, () => {}, {enforcePrivateChannel: true, checkpoint: undefined, keys: null, media: () => false},
+    const guest = createGuestPort(frame, source, {bindPort() { throw new Error('bound a fault'); }},
+      [], () => undefined, () => {}, {enforcePrivateChannel: true, checkpoint: undefined, keys: null, cvm: null, mesh: undefined, media: () => false},
       () => { ready += 1; }, () => { failed += 1; });
-    guest.receive({isTrusted: true, source, origin: 'null', data: {type: 'napplet.ping'}, ports: []} as never);
+    guest.receive({isTrusted: true, source, origin: 'null', data: {type: 'napplet.ping'}, ports: []});
     assert.equal(failed, 1);
     const channel = new MessageChannel();
-    guest.receive({isTrusted: true, source, origin: 'null', data: {type: 'napplet.hello'}, ports: [channel.port1]} as never);
+    guest.receive({isTrusted: true, source, origin: 'null', data: {type: 'napplet.hello'}, ports: [channel.port1]});
     assert.equal(ready, 0);
     channel.port1.close();
     channel.port2.close();
@@ -92,17 +100,17 @@ test('a hello that presents an already-bound port removes the presenter and leav
     const source = {};
     const frame = {isConnected: true, contentWindow: source};
     let ready = 0;
-    const holder = createGuestPort(frame as never, source as never, {bindPort: () => () => {}} as never, [], () => undefined, () => {},
-      {enforcePrivateChannel: true, checkpoint: undefined, keys: null, media: () => false}, () => { ready += 1; }, () => {});
-    holder.receive({isTrusted: true, source, origin: 'null', data: {type: 'napplet.hello'}, ports: [channel.port1]} as never);
+    const holder = createGuestPort(frame, source, {bindPort: () => () => {}}, [], () => undefined, () => {},
+      {enforcePrivateChannel: true, checkpoint: undefined, keys: null, cvm: null, mesh: undefined, media: () => false}, () => { ready += 1; }, () => {});
+    holder.receive({isTrusted: true, source, origin: 'null', data: {type: 'napplet.hello'}, ports: [channel.port1]});
     assert.equal(ready, 1);
     const presenter = {};
     const other = {isConnected: true, contentWindow: presenter};
     let failed = 0;
-    const intruder = createGuestPort(other as never, presenter as never, {bindPort() { throw new Error('bound an occupied port'); }} as never,
-      [], () => undefined, () => {}, {enforcePrivateChannel: true, checkpoint: undefined, keys: null, media: () => false},
+    const intruder = createGuestPort(other, presenter, {bindPort() { throw new Error('bound an occupied port'); }},
+      [], () => undefined, () => {}, {enforcePrivateChannel: true, checkpoint: undefined, keys: null, cvm: null, mesh: undefined, media: () => false},
       () => { ready += 1; }, () => { failed += 1; });
-    intruder.receive({isTrusted: true, source: presenter, origin: 'null', data: {type: 'napplet.hello'}, ports: [channel.port1]} as never);
+    intruder.receive({isTrusted: true, source: presenter, origin: 'null', data: {type: 'napplet.hello'}, ports: [channel.port1]});
     assert.equal(failed, 1);
     assert.equal(ready, 1);
     assert.equal(closed, false);
