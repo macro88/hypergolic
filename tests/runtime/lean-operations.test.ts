@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import path from 'node:path';
 import test from 'node:test';
+import {pathToFileURL} from 'node:url';
 import {finalizeEvent, generateSecretKey} from 'nostr-tools/pure';
 import {createKeysSession} from '../../runtime/src/keys-adapter.ts';
 import {CvmEndpoint} from '../../src/cvm/cvm-session.ts';
@@ -23,6 +26,97 @@ test('Lean keys preserves registration and duplicate-action replies with an unbo
     host.receive(steps[5].input.msg);
     assert.deepEqual(messages, sends(steps[5]).map(row => row.msg));
   } finally { host.close(); }
+});
+
+type KeyReply = {binding?: string; error?: string; actionId?: string; id?: string};
+
+test('an occupied combo stays unbound for another napplet and the registration still succeeds', () => {
+  const firstMessages: KeyReply[] = [];
+  const secondMessages: KeyReply[] = [];
+  const first = createKeysSession(message => firstMessages.push(message as KeyReply), () => true);
+  const second = createKeysSession(message => secondMessages.push(message as KeyReply), () => true);
+  try {
+    first.receive({type:'keys.registerAction', id:'one', action:{id:'save', label:'Save', defaultKey:'s'}});
+    second.receive({type:'keys.registerAction', id:'two', action:{id:'search', label:'Search', defaultKey:'s'}});
+    assert.equal(firstMessages[0]?.binding, 'S');
+    assert.equal(secondMessages[0]?.error, undefined);
+    assert.equal(secondMessages[0]?.binding, undefined);
+    assert.equal(secondMessages[0]?.actionId, 'search');
+    first.close();
+    second.receive({type:'keys.registerAction', id:'three', action:{id:'open', label:'Open', defaultKey:'s'}});
+    assert.equal(secondMessages.find(message => message.id === 'three')?.binding, 'S');
+  } finally {
+    first.close();
+    second.close();
+  }
+});
+
+type GuestSession = {receive(event: object): void; close(): void};
+type CreateGuestPort = (...args: [
+  object, object, object, readonly string[], () => string | undefined, (receipt: unknown) => void,
+  object, () => void, () => void,
+]) => GuestSession;
+
+async function loadGuestPort(): Promise<{createGuestPort: CreateGuestPort; close(): Promise<void>}> {
+  const runtimeDir = path.resolve(process.cwd(), 'runtime');
+  const vite = await import(pathToFileURL(createRequire(path.join(runtimeDir, 'package.json')).resolve('vite')).href);
+  const server = await vite.createServer({root: runtimeDir, configFile: false, logLevel: 'error',
+    server: {middlewareMode: true, hmr: false, watch: null}, optimizeDeps: {noDiscovery: true}});
+  const loaded = await server.ssrLoadModule('/src/guest-port.ts');
+  return {createGuestPort: loaded.createGuestPort as CreateGuestPort, close: () => server.close()};
+}
+
+test('a pre-handoff window message removes the frame and a later hello does not bind', async () => {
+  const {createGuestPort, close} = await loadGuestPort();
+  try {
+    const source = {};
+    const frame = {isConnected: true, contentWindow: source};
+    let failed = 0;
+    let ready = 0;
+    const guest = createGuestPort(frame, source, {bindPort() { throw new Error('bound a fault'); }},
+      [], () => undefined, () => {}, {enforcePrivateChannel: true, checkpoint: undefined, keys: null, cvm: null, mesh: undefined, media: () => false},
+      () => { ready += 1; }, () => { failed += 1; });
+    guest.receive({isTrusted: true, source, origin: 'null', data: {type: 'napplet.ping'}, ports: []});
+    assert.equal(failed, 1);
+    const channel = new MessageChannel();
+    guest.receive({isTrusted: true, source, origin: 'null', data: {type: 'napplet.hello'}, ports: [channel.port1]});
+    assert.equal(ready, 0);
+    channel.port1.close();
+    channel.port2.close();
+  } finally { await close(); }
+});
+
+test('a hello that presents an already-bound port removes the presenter and leaves the port open', async () => {
+  const {createGuestPort, close} = await loadGuestPort();
+  try {
+    Object.assign(globalThis, {
+      document: {hidden: false, addEventListener() {}, removeEventListener() {}},
+      window: {setInterval() { return 0; }, clearInterval() {}},
+    });
+    const channel = new MessageChannel();
+    let closed = false;
+    const closePort = channel.port1.close.bind(channel.port1);
+    channel.port1.close = () => { closed = true; closePort(); };
+    const source = {};
+    const frame = {isConnected: true, contentWindow: source};
+    let ready = 0;
+    const holder = createGuestPort(frame, source, {bindPort: () => () => {}}, [], () => undefined, () => {},
+      {enforcePrivateChannel: true, checkpoint: undefined, keys: null, cvm: null, mesh: undefined, media: () => false}, () => { ready += 1; }, () => {});
+    holder.receive({isTrusted: true, source, origin: 'null', data: {type: 'napplet.hello'}, ports: [channel.port1]});
+    assert.equal(ready, 1);
+    const presenter = {};
+    const other = {isConnected: true, contentWindow: presenter};
+    let failed = 0;
+    const intruder = createGuestPort(other, presenter, {bindPort() { throw new Error('bound an occupied port'); }},
+      [], () => undefined, () => {}, {enforcePrivateChannel: true, checkpoint: undefined, keys: null, cvm: null, mesh: undefined, media: () => false},
+      () => { ready += 1; }, () => { failed += 1; });
+    intruder.receive({isTrusted: true, source: presenter, origin: 'null', data: {type: 'napplet.hello'}, ports: [channel.port1]});
+    assert.equal(failed, 1);
+    assert.equal(ready, 1);
+    assert.equal(closed, false);
+    holder.close();
+    channel.port2.close();
+  } finally { await close(); }
 });
 
 test('Lean cvm returns a correlated unsupported registry-list reply', async () => {

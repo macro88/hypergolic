@@ -2,7 +2,7 @@
   "NIP-5D": {
     "repo": "dskvr/nips",
     "ref": "nip/5d",
-    "revision": "f60550c3409d6d81a875088ec83e660571e10504",
+    "revision": "66f6f1b61f792e502f2b7dee2ab7cdb583fe21f9",
     "path": "5D.md"
   },
   "NAP-COMMON": {
@@ -62,7 +62,7 @@
   "NAP-KEYS": {
     "repo": "napplet/naps",
     "ref": "nub-keys",
-    "revision": "8869a4cf77b023f4b049f47c546910a0280dc1a6",
+    "revision": "f3292a15479a5a99520e89176abba51d6d9a9cef",
     "path": "naps/NAP-KEYS.md"
   },
   "NAP-LINK": {
@@ -92,7 +92,7 @@
   "NAP-NOTIFY": {
     "repo": "napplet/naps",
     "ref": "nub-notify",
-    "revision": "e14f5c9d6a6dd2a69ccf79668c4a3c1e955e1ac9",
+    "revision": "67877ef6c31ec8acee3125c1d8b4c781010e37dc",
     "path": "naps/NAP-NOTIFY.md"
   },
   "NAP-OUTBOX": {
@@ -104,7 +104,7 @@
   "NAP-RELAY": {
     "repo": "napplet/naps",
     "ref": "nub-relay",
-    "revision": "0be8abce18beb46ca37bd4ddd042f58d30b4eedc",
+    "revision": "9f30b3505335a52c574ff570576687d6467021ff",
     "path": "naps/NAP-RELAY.md"
   },
   "NAP-RESOURCE": {
@@ -134,7 +134,7 @@
   "NAP-UPLOAD": {
     "repo": "napplet/naps",
     "ref": "nap-upload",
-    "revision": "a7cc17463cbf5d9cb87884b31071bc4fc826034c",
+    "revision": "f5cc981e527e2cc1572793a7a6e5082e5271ac49",
     "path": "naps/NAP-UPLOAD.md"
   }
 }

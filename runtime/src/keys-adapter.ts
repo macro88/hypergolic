@@ -2,6 +2,8 @@ const MAX_ACTIONS = 32;
 const identifier = /^[A-Za-z0-9_.:/-]{1,96}$/;
 const ordinaryKey = /^[A-Za-z0-9 ]$|^Arrow(?:Left|Right|Up|Down)$/;
 const modifiers = ['ctrl', 'alt', 'shift', 'meta'] as const;
+/** Combos currently bound by any napplet in this shell. */
+const claimedKeys = new Set<string>();
 const controls = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u;
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -62,9 +64,12 @@ export function createKeysSession(deliver: (value: object) => void, active: () =
           send({...reply, error: !action ? 'invalid action' : actions.has(action.id) ? 'duplicate action ID' : 'too many actions'});
           return;
         }
-        const binding = action.binding && !bindings.has(action.binding) ? action.binding : undefined;
+        const binding = action.binding && !bindings.has(action.binding) && !claimedKeys.has(action.binding) ? action.binding : undefined;
         actions.set(action.id, {id: action.id, ...(binding ? {binding} : {})});
-        if (binding) bindings.add(binding);
+        if (binding) {
+          bindings.add(binding);
+          claimedKeys.add(binding);
+        }
         send({...reply, ...(binding ? {binding} : {})});
         refresh();
         return;
@@ -72,7 +77,10 @@ export function createKeysSession(deliver: (value: object) => void, active: () =
       case 'keys.unregisterAction': {
         if (size !== 2 || !id(message.actionId)) return;
         const action = actions.get(message.actionId);
-        if (action?.binding) bindings.delete(action.binding);
+        if (action?.binding) {
+          bindings.delete(action.binding);
+          claimedKeys.delete(action.binding);
+        }
         if (actions.delete(message.actionId)) refresh();
         return;
       }
@@ -84,5 +92,10 @@ export function createKeysSession(deliver: (value: object) => void, active: () =
         return;
     }
   }
-  return {receive, refresh, close() { closed = true; actions.clear(); bindings.clear(); }};
+  return {receive, refresh, close() {
+    closed = true;
+    for (const binding of bindings) claimedKeys.delete(binding);
+    actions.clear();
+    bindings.clear();
+  }};
 }

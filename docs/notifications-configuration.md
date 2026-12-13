@@ -7,7 +7,7 @@ published napplet capability boundary. They remain drafts, not released standard
 
 | Contract | Pinned revision | Document SHA256 |
 | --- | --- | --- |
-| NAP-NOTIFY | [e14f5c9](https://github.com/napplet/naps/blob/e14f5c9d6a6dd2a69ccf79668c4a3c1e955e1ac9/naps/NAP-NOTIFY.md) | `892d338587627f71899a4594096cf08795faa5e9fa230af72c31083f12abc5a2` |
+| NAP-NOTIFY | [67877ef](https://github.com/napplet/naps/blob/67877ef6c31ec8acee3125c1d8b4c781010e37dc/naps/NAP-NOTIFY.md) | `cfce2431feadfbd646cec575d78f818f762753628fc84e33c69bee8ca7d92ddb` |
 | NAP-CONFIG | [448013e](https://github.com/napplet/naps/blob/448013e6d8cb8c75dce49576b3e7c0d46d960eac/naps/NAP-CONFIG.md) | `2d34af51d84edd4353ec142002d9ffe0a7a5477ce9b0fd71835273fd4034931b` |
 
 The genuine pinned SDK produces the public messages. A captured native registration

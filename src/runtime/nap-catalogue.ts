@@ -40,7 +40,7 @@ export const NAP_CATALOGUE = Object.freeze([
     "status": "Draft",
     "description": "Relay proxy (subscribe, publish, query, publishEncrypted)",
     "source": "https://github.com/napplet/naps/pull/2",
-    "revision": "0be8abce18beb46ca37bd4ddd042f58d30b4eedc"
+    "revision": "9f30b3505335a52c574ff570576687d6467021ff"
   },
   {
     "domain": "identity",
@@ -64,7 +64,7 @@ export const NAP_CATALOGUE = Object.freeze([
     "status": "Draft",
     "description": "Keyboard forwarding and action keybindings",
     "source": "https://github.com/napplet/naps/pull/9",
-    "revision": "8869a4cf77b023f4b049f47c546910a0280dc1a6"
+    "revision": "f3292a15479a5a99520e89176abba51d6d9a9cef"
   },
   {
     "domain": "media",
@@ -80,7 +80,7 @@ export const NAP_CATALOGUE = Object.freeze([
     "status": "Draft",
     "description": "Shell-rendered notifications",
     "source": "https://github.com/napplet/naps/pull/11",
-    "revision": "e14f5c9d6a6dd2a69ccf79668c4a3c1e955e1ac9"
+    "revision": "67877ef6c31ec8acee3125c1d8b4c781010e37dc"
   },
   {
     "domain": "resource",
@@ -104,7 +104,7 @@ export const NAP_CATALOGUE = Object.freeze([
     "status": "Draft",
     "description": "Shell-mediated file and blob upload (NIP-96, Blossom)",
     "source": "https://github.com/napplet/naps/pull/33",
-    "revision": "a7cc17463cbf5d9cb87884b31071bc4fc826034c"
+    "revision": "f5cc981e527e2cc1572793a7a6e5082e5271ac49"
   },
   {
     "domain": "value",
