@@ -99,6 +99,41 @@ export const observations = {
     session.receive({type:'keys.registerAction', id:'request', action:{id:'search', label:'Search'}});
     return sent.some(m => m.type === 'keys.registerAction.result' && m.id === 'request' && m.actionId === 'search' && !m.error);
   },
+  'keys-occupied': () => {
+    const firstSent = [];
+    const secondSent = [];
+    const first = createKeysSession(message => firstSent.push(message), () => true);
+    const second = createKeysSession(message => secondSent.push(message), () => true);
+    try {
+      first.receive({type:'keys.registerAction', id:'one', action:{id:'save', label:'Save', defaultKey:'s'}});
+      second.receive({type:'keys.registerAction', id:'two', action:{id:'search', label:'Search', defaultKey:'s'}});
+      return firstSent[0]?.binding === 'S' && secondSent[0]?.binding === undefined && secondSent[0]?.error === undefined;
+    } finally {
+      first.close();
+      second.close();
+    }
+  },
+  'hello-bootstrap-fault': async () => {
+    const runtime = new URL('../../runtime/', import.meta.url);
+    const vite = await import(createRequire(new URL('package.json', runtime)).resolve('vite'));
+    const server = await vite.createServer({root:fileURLToPath(runtime), configFile:false, logLevel:'error',
+      server:{middlewareMode:true, hmr:false, watch:null}, optimizeDeps:{noDiscovery:true}});
+    try {
+      const {createGuestPort} = await server.ssrLoadModule('/src/guest-port.ts');
+      const source = {};
+      const frame = {isConnected: true, contentWindow: source};
+      let failed = 0;
+      let ready = 0;
+      const guest = createGuestPort(frame, source, {bindPort() { throw new Error('bound a fault'); }}, [], () => undefined, () => {},
+        {enforcePrivateChannel: true, checkpoint: undefined, keys: null, media: () => false}, () => { ready += 1; }, () => { failed += 1; });
+      guest.receive({isTrusted: true, source, origin: 'null', data: {type: 'napplet.ping'}, ports: []});
+      const channel = new MessageChannel();
+      guest.receive({isTrusted: true, source, origin: 'null', data: {type: 'napplet.hello'}, ports: [channel.port1]});
+      channel.port1.close();
+      channel.port2.close();
+      return failed === 1 && ready === 0;
+    } finally { await server.close(); }
+  },
   'media-destroy': () => {
     const sessionId = 'media-' + randomUUID();
     const result = projectMediaRequest({type:'media.session.destroy', sessionId});

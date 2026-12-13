@@ -97,7 +97,7 @@ the same per-event approval rather than silently extending destinations.
 ## Protocol and dependency evidence
 
 The owning unsigned NAP-RELAY draft is
-[`0be8abc`](https://github.com/napplet/naps/blob/0be8abce18beb46ca37bd4ddd042f58d30b4eedc/naps/NAP-RELAY.md).
+[`9f30b35`](https://github.com/napplet/naps/blob/9f30b3505335a52c574ff570576687d6467021ff/naps/NAP-RELAY.md).
 NIP-01 is pinned to `01e707bacdc87cf262db80545aecaa8f17ac2a4f`; NIP-42 remains
 separate. Integration pins Applesauce relay/core 6.2.1/6.2.0 and RxJS 7.8.2.
 Relay source `faf30d2b5fd785acaf5b72c3095867348528583f` queues until connection

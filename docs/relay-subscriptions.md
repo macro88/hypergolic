@@ -1,7 +1,7 @@
 # Live relay subscriptions
 
-The selected [NAP-RELAY draft](https://github.com/napplet/naps/blob/0be8abce18beb46ca37bd4ddd042f58d30b4eedc/naps/NAP-RELAY.md) profile uses PR #2 revision
-`0be8abce18beb46ca37bd4ddd042f58d30b4eedc`. NIP-01 comparison uses
+The selected [NAP-RELAY draft](https://github.com/napplet/naps/blob/9f30b3505335a52c574ff570576687d6467021ff/naps/NAP-RELAY.md) profile uses PR #2 revision
+`9f30b3505335a52c574ff570576687d6467021ff`. NIP-01 comparison uses
 `0046368a747c5c25ae2bec28bae0e537744c8f10`. This is a selected draft contract,
 not an interoperability claim across every SDK release or future draft.
 

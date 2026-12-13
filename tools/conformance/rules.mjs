@@ -9,6 +9,8 @@ export const rules = [
   ['neighbor-policy','NAP-NEIGHBOR','shell-behavior','Replay 64 Lean cases for room offers, own content and independently chosen update sharing and receipt'],
   ['resource-svg-output', 'NAP-RESOURCE', 'default-resource-policy', 'Return raster image bytes for an SVG illustration in a mixed batch'],
   ['keys-registration', 'NAP-KEYS', 'wire-protocol', 'Acknowledge a registered keyboard action'],
+  ['keys-occupied', 'NAP-KEYS', 'wire-protocol', 'Leave an occupied combo unbound and still accept the registration'],
+  ['hello-bootstrap-fault', 'NIP-5D', 'transport', 'Remove a frame that sends a window message before handoff'],
   ['media-destroy', 'NAP-MEDIA', 'wire-protocol', 'Preserve the target session when requesting playback teardown'],
   ['modern-manifest', 'NIP-5D', 'identity', 'Open a signed single-hash manifest'],
   ['implied-html-wrappers', 'NIP-5D', 'manifest', 'Verify signed HTML with an implied root, head and body'],
